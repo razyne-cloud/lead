@@ -1,0 +1,11 @@
+# Only the app is versioned. Design files, PDFs, the site and the prospects workbook stay local.
+/*
+!/.gitignore
+!/README.md
+!/backend/
+!/frontend/
+!/docs/
+
+.env
+.env.*
+!.env.example
