@@ -4,13 +4,13 @@ mod models;
 mod pipeline;
 mod routes;
 
-use std::{net::SocketAddr, str::FromStr, sync::Arc};
+use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
     routing::{get, patch, post},
     Router,
 };
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use tower_http::services::{ServeDir, ServeFile};
 
 use mailer::Mailer;
@@ -18,7 +18,7 @@ use routes::{companies, contacts};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: SqlitePool,
+    pub db: PgPool,
     pub mailer: Option<Arc<Mailer>>,
 }
 
@@ -29,11 +29,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
         .init();
 
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://data/rzn.db".into());
-    let options = SqliteConnectOptions::from_str(&url)?
-        .create_if_missing(true)
-        .foreign_keys(true);
-    let db = SqlitePoolOptions::new().max_connections(5).connect_with(options).await?;
+    let url = std::env::var("DATABASE_URL").map_err(|_| {
+        "DATABASE_URL manquant. Copie backend/.env.example vers backend/.env et mets le mot de passe Supabase."
+    })?;
+    let db = PgPoolOptions::new().max_connections(5).connect(&url).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
 
     let mailer = Mailer::from_env().map(Arc::new);

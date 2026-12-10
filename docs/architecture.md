@@ -23,7 +23,7 @@ flowchart LR
     Server -->|/api/*| Routes[Routes companies / contacts]
     Server -->|autres adresses| Static[frontend/dist<br/>React + shadcn]
     Routes --> Pipeline[pipeline.rs<br/>règles d'étape]
-    Routes --> DB[(SQLite<br/>data/rzn.db)]
+    Routes --> DB[(PostgreSQL<br/>Supabase eu-west-1)]
     Routes --> Mailer[mailer.rs<br/>SMTP optionnel]
     Mailer -->|si configuré| SMTP[Serveur mail]
 ```
@@ -36,7 +36,7 @@ En développement, le frontend tourne à part avec Vite (port 5173). Vite renvoi
 | --- | --- | --- |
 | Serveur HTTP et routes | `axum` 0.8 | Simple, typé, standard en Rust |
 | Exécution asynchrone | `tokio` | Moteur utilisé par Axum et SQLx |
-| Base de données | `sqlx` 0.8 (SQLite) | Requêtes SQL écrites à la main, migrations intégrées |
+| Base de données | `sqlx` 0.8 (PostgreSQL) | Requêtes SQL écrites à la main, migrations intégrées. Hébergée sur Supabase |
 | JSON | `serde`, `serde_json` | Conversion entre structures Rust et JSON |
 | Dates | `chrono` | Calcul de la date de relance (+3 jours) |
 | Envoi de mail | `lettre` (SMTP + TLS) | Envoi HTML + texte brut |
@@ -52,8 +52,7 @@ backend/
   .env.example            modèle de configuration
   migrations/
     001_init.sql          création des 4 tables
-  data/
-    rzn.db                base SQLite (créée au premier lancement, hors Git)
+    .env                  adresse Supabase (hors Git)
   src/
     main.rs               démarrage, connexion base, routes, service des fichiers
     error.rs              type d'erreur commun → réponse JSON { "error": "..." }
@@ -71,7 +70,7 @@ backend/
 Au lancement, le serveur :
 
 1. lit `backend/.env` ;
-2. ouvre la base (`DATABASE_URL`, par défaut `sqlite://data/rzn.db`), la crée si elle n’existe pas et active les clés étrangères ;
+2. ouvre PostgreSQL avec `DATABASE_URL` (le pooler Supabase, en SSL) ;
 3. applique les migrations de `migrations/` qui n’ont pas encore été appliquées ;
 4. prépare l’envoi de mail si `SMTP_HOST`, `SMTP_USER` et `SMTP_PASS` sont remplis, sinon écrit un avertissement ;
 5. déclare les routes et écoute sur `0.0.0.0:PORT` (3000 par défaut), donc accessible depuis le téléphone sur le même réseau.
@@ -167,7 +166,7 @@ Ces règles ont 4 tests (`cargo test`).
 
 | Variable | Obligatoire | Exemple | Rôle |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | non | `sqlite://data/rzn.db` | Adresse de la base |
+| `DATABASE_URL` | oui | `postgresql://postgres.xxx:…@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require` | Adresse de la base |
 | `PORT` | non | `3000` | Port d’écoute |
 | `STATIC_DIR` | non | `../frontend/dist` | Dossier du frontend compilé |
 | `SMTP_HOST` | pour envoyer | `smtp.office365.com` | Serveur mail |
@@ -295,19 +294,9 @@ La base refuse toute autre valeur (contrainte `CHECK`).
 | `delivered` | booléen | oui | `1` = envoyé par le serveur, `0` = envoyé à la main puis marqué |
 | `sent_at` | date-heure | auto | Date d’envoi |
 
-### Version Supabase (PostgreSQL)
+### PostgreSQL
 
-Supabase utilise PostgreSQL, pas SQLite. Les tables restent les mêmes, seuls les types changent :
-
-| SQLite aujourd’hui | PostgreSQL sur Supabase |
-| --- | --- |
-| `INTEGER PRIMARY KEY AUTOINCREMENT` | `bigint generated always as identity primary key` |
-| dates en `TEXT` | `date` pour les dates, `timestamptz` pour les dates-heures |
-| `datetime('now')` | `now()` |
-| `delivered INTEGER` | `delivered boolean` |
-| paramètres `?` dans les requêtes | paramètres `$1`, `$2`… |
-
-Je ferai cette conversion (nouvelle migration + requêtes adaptées) quand tu me donneras le projet Supabase.
+La migration `001_init.sql` est déjà écrite pour PostgreSQL : clés `bigint` en identité, dates en `date`, horodatages en `timestamptz`, `delivered` en booléen, requêtes en `$1`, `$2`… Le Row Level Security est activé sans règle, donc l’API publique de Supabase ne peut rien lire : seul ce serveur, connecté en propriétaire, lit et écrit.
 
 ---
 
@@ -340,7 +329,7 @@ flowchart LR
 3. **Un compte GitHub** et le **nom du dépôt** voulu, par exemple `razyne-leads`, en privé.
 4. **La connexion à GitHub** : installe GitHub CLI ([cli.github.com](https://cli.github.com)) puis lance `gh auth login` dans le terminal. Ensuite je crée le dépôt et j’envoie le code moi-même.
 
-Rien de secret ne part dans Git : `.env`, la base SQLite, `target/` et `node_modules/` sont déjà exclus.
+Rien de secret ne part dans Git : `.env`, `target/` et `node_modules/` sont déjà exclus.
 
 #### Pour Supabase
 
@@ -398,8 +387,8 @@ Si tu veux le bouton « Envoyer » au lieu de « Copier » + « Marquer comme en
 ### Ce que je ferai ensuite, dans l’ordre
 
 1. Ajouter l’accès protégé.
-2. Passer de SQLite à PostgreSQL : nouvelle migration et requêtes en `$1`.
-3. Activer le Row Level Security (RLS) sur les 4 tables sans aucune règle : l’API publique automatique de Supabase ne pourra rien lire, seul le serveur Rust aura accès.
+2. Créer les tables sur Supabase dès que `backend/.env` contient le mot de passe.
+3. Le Row Level Security est déjà dans la migration.
 4. Ajouter un `Dockerfile` qui compile le frontend et le serveur en une seule image.
 5. Créer le dépôt GitHub privé et envoyer le code.
 6. Déployer sur Render et tester le parcours depuis ton téléphone.

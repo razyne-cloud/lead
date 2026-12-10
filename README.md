@@ -2,7 +2,7 @@
 
 Company → contacts → email. Sending (or marking as sent) moves the pipeline.
 
-- `backend/` — Rust, Axum, SQLite. API on `/api`, serves `frontend/dist` in production.
+- `backend/` — Rust, Axum, PostgreSQL (Supabase). API on `/api`, serves `frontend/dist` in production.
 - `frontend/` — React, Vite, Tailwind, shadcn/ui.
 
 ## Run in development

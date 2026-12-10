@@ -1,3 +1,4 @@
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -11,7 +12,7 @@ pub struct Company {
     pub phone: Option<String>,
     pub company_size: Option<String>,
     pub lead_source: Option<String>,
-    pub created_at: String,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize)]
@@ -31,8 +32,8 @@ pub struct CompanyListItem {
     #[serde(flatten)]
     pub company: Company,
     pub stage: String,
-    pub last_contact_date: Option<String>,
-    pub next_follow_up_date: Option<String>,
+    pub last_contact_date: Option<NaiveDate>,
+    pub next_follow_up_date: Option<NaiveDate>,
     pub contact_count: i64,
 }
 
@@ -44,7 +45,7 @@ pub struct Contact {
     pub email: Option<String>,
     pub job_title: Option<String>,
     pub phone: Option<String>,
-    pub created_at: String,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize)]
@@ -60,10 +61,10 @@ pub struct Follow {
     pub id: i64,
     pub company_id: i64,
     pub stage: String,
-    pub first_contact_date: Option<String>,
-    pub last_contact_date: Option<String>,
-    pub next_follow_up_date: Option<String>,
-    pub updated_at: String,
+    pub first_contact_date: Option<NaiveDate>,
+    pub last_contact_date: Option<NaiveDate>,
+    pub next_follow_up_date: Option<NaiveDate>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -75,7 +76,7 @@ pub struct EmailLog {
     pub subject: String,
     pub kind: String,
     pub delivered: bool,
-    pub sent_at: String,
+    pub sent_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize)]

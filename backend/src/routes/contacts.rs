@@ -13,19 +13,19 @@ use crate::{
 };
 
 pub async fn detail(State(state): State<AppState>, Path(id): Path<i64>) -> AppResult<Json<Value>> {
-    let contact = sqlx::query_as::<_, Contact>("SELECT * FROM contacts WHERE id = ?")
+    let contact = sqlx::query_as::<_, Contact>("SELECT * FROM contacts WHERE id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
-    let company = sqlx::query_as::<_, Company>("SELECT * FROM companies WHERE id = ?")
+    let company = sqlx::query_as::<_, Company>("SELECT * FROM companies WHERE id = $1")
         .bind(contact.company_id)
         .fetch_one(&state.db)
         .await?;
-    let follow = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = ?")
+    let follow = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = $1")
         .bind(contact.company_id)
         .fetch_one(&state.db)
         .await?;
-    let sent: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE company_id = ?")
+    let sent: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE company_id = $1")
         .bind(contact.company_id)
         .fetch_one(&state.db)
         .await?;
@@ -44,7 +44,7 @@ pub async fn send(
     Path(id): Path<i64>,
     Json(input): Json<SendEmail>,
 ) -> AppResult<Json<Value>> {
-    let contact = sqlx::query_as::<_, Contact>("SELECT * FROM contacts WHERE id = ?")
+    let contact = sqlx::query_as::<_, Contact>("SELECT * FROM contacts WHERE id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
@@ -73,7 +73,7 @@ pub async fn send(
     };
 
     let mut tx = state.db.begin().await?;
-    let previous: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE company_id = ?")
+    let previous: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE company_id = $1")
         .bind(contact.company_id)
         .fetch_one(&mut *tx)
         .await?;
@@ -81,7 +81,7 @@ pub async fn send(
 
     sqlx::query(
         "INSERT INTO emails (company_id, contact_id, to_email, subject, html, kind, delivered)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(contact.company_id)
     .bind(contact.id)
@@ -93,16 +93,16 @@ pub async fn send(
     .execute(&mut *tx)
     .await?;
 
-    let current = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = ?")
+    let current = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = $1")
         .bind(contact.company_id)
         .fetch_one(&mut *tx)
         .await?;
     let update = pipeline::after_send(&current, Local::now().date_naive());
     let follow = sqlx::query_as::<_, Follow>(
         "UPDATE follows
-         SET stage = ?, first_contact_date = ?, last_contact_date = ?, next_follow_up_date = ?,
-             updated_at = datetime('now')
-         WHERE company_id = ? RETURNING *",
+         SET stage = $1, first_contact_date = $2, last_contact_date = $3, next_follow_up_date = $4,
+             updated_at = now()
+         WHERE company_id = $5 RETURNING *",
     )
     .bind(&update.stage)
     .bind(&update.first_contact_date)

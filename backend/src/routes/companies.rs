@@ -36,7 +36,7 @@ pub async fn create(
     let mut tx = state.db.begin().await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO companies (name, industry, country, website, phone, company_size, lead_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(name)
     .bind(clean(input.industry))
@@ -47,7 +47,7 @@ pub async fn create(
     .bind(clean(input.lead_source))
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query("INSERT INTO follows (company_id) VALUES (?)")
+    sqlx::query("INSERT INTO follows (company_id) VALUES ($1)")
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -57,16 +57,16 @@ pub async fn create(
 }
 
 pub async fn detail(State(state): State<AppState>, Path(id): Path<i64>) -> AppResult<Json<Value>> {
-    let company = sqlx::query_as::<_, Company>("SELECT * FROM companies WHERE id = ?")
+    let company = sqlx::query_as::<_, Company>("SELECT * FROM companies WHERE id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
-    let follow = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = ?")
+    let follow = sqlx::query_as::<_, Follow>("SELECT * FROM follows WHERE company_id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
     let contacts = sqlx::query_as::<_, Contact>(
-        "SELECT * FROM contacts WHERE company_id = ? ORDER BY created_at",
+        "SELECT * FROM contacts WHERE company_id = $1 ORDER BY created_at",
     )
     .bind(id)
     .fetch_all(&state.db)
@@ -75,7 +75,7 @@ pub async fn detail(State(state): State<AppState>, Path(id): Path<i64>) -> AppRe
         "SELECT e.id, e.contact_id, k.full_name AS contact_name, e.to_email, e.subject, e.kind,
                 e.delivered, e.sent_at
          FROM emails e JOIN contacts k ON k.id = e.contact_id
-         WHERE e.company_id = ? ORDER BY e.sent_at DESC, e.id DESC",
+         WHERE e.company_id = $1 ORDER BY e.sent_at DESC, e.id DESC",
     )
     .bind(id)
     .fetch_all(&state.db)
@@ -100,10 +100,10 @@ pub async fn set_stage(
     let next_clear = matches!(input.stage.as_str(), "won" | "lost");
     let follow = sqlx::query_as::<_, Follow>(
         "UPDATE follows
-         SET stage = ?,
-             next_follow_up_date = CASE WHEN ? THEN NULL ELSE next_follow_up_date END,
-             updated_at = datetime('now')
-         WHERE company_id = ? RETURNING *",
+         SET stage = $1,
+             next_follow_up_date = CASE WHEN $2 THEN NULL ELSE next_follow_up_date END,
+             updated_at = now()
+         WHERE company_id = $3 RETURNING *",
     )
     .bind(&input.stage)
     .bind(next_clear)
@@ -122,14 +122,14 @@ pub async fn add_contact(
     if full_name.is_empty() {
         return Err(AppError::BadRequest("Le nom du contact est obligatoire".into()));
     }
-    sqlx::query_scalar::<_, i64>("SELECT id FROM companies WHERE id = ?")
+    sqlx::query_scalar::<_, i64>("SELECT id FROM companies WHERE id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
 
     let contact = sqlx::query_as::<_, Contact>(
         "INSERT INTO contacts (company_id, full_name, email, job_title, phone)
-         VALUES (?, ?, ?, ?, ?) RETURNING *",
+         VALUES ($1, $2, $3, $4, $5) RETURNING *",
     )
     .bind(id)
     .bind(full_name)

@@ -19,9 +19,9 @@ pub const FOLLOW_UP_DAYS: i64 = 3;
 
 pub struct FollowUpdate {
     pub stage: String,
-    pub first_contact_date: String,
-    pub last_contact_date: String,
-    pub next_follow_up_date: Option<String>,
+    pub first_contact_date: NaiveDate,
+    pub last_contact_date: NaiveDate,
+    pub next_follow_up_date: Option<NaiveDate>,
 }
 
 /// A sent email moves an untouched or paused lead to `contacted`. Later stages
@@ -32,20 +32,12 @@ pub fn after_send(current: &Follow, today: NaiveDate) -> FollowUpdate {
         other => other,
     };
     let closed = matches!(stage, "won" | "lost");
-    let today_str = today.format("%Y-%m-%d").to_string();
 
     FollowUpdate {
         stage: stage.to_string(),
-        first_contact_date: current
-            .first_contact_date
-            .clone()
-            .unwrap_or_else(|| today_str.clone()),
-        last_contact_date: today_str,
-        next_follow_up_date: (!closed).then(|| {
-            (today + Duration::days(FOLLOW_UP_DAYS))
-                .format("%Y-%m-%d")
-                .to_string()
-        }),
+        first_contact_date: current.first_contact_date.unwrap_or(today),
+        last_contact_date: today,
+        next_follow_up_date: (!closed).then(|| today + Duration::days(FOLLOW_UP_DAYS)),
     }
 }
 
@@ -58,10 +50,10 @@ mod tests {
             id: 1,
             company_id: 1,
             stage: stage.into(),
-            first_contact_date: first.map(Into::into),
+            first_contact_date: first.map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap()),
             last_contact_date: None,
             next_follow_up_date: None,
-            updated_at: String::new(),
+            updated_at: chrono::DateTime::UNIX_EPOCH,
         }
     }
 
@@ -73,16 +65,16 @@ mod tests {
     fn first_send_marks_contacted() {
         let u = after_send(&follow("identified", None), day("2026-12-07"));
         assert_eq!(u.stage, "contacted");
-        assert_eq!(u.first_contact_date, "2026-12-07");
-        assert_eq!(u.last_contact_date, "2026-12-07");
-        assert_eq!(u.next_follow_up_date.as_deref(), Some("2026-12-10"));
+        assert_eq!(u.first_contact_date, day("2026-12-07"));
+        assert_eq!(u.last_contact_date, day("2026-12-07"));
+        assert_eq!(u.next_follow_up_date, Some(day("2026-12-10")));
     }
 
     #[test]
     fn follow_up_keeps_first_date_and_stage() {
         let u = after_send(&follow("replied", Some("2026-12-01")), day("2026-12-07"));
         assert_eq!(u.stage, "replied");
-        assert_eq!(u.first_contact_date, "2026-12-01");
+        assert_eq!(u.first_contact_date, day("2026-12-01"));
     }
 
     #[test]
